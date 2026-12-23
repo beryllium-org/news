@@ -1,11 +1,8 @@
-Steam & Linux 7.3 are here with greatly improved device support, and security fixes!
-Work is still underway for bringing in RPI3 & 5, Mediatek and a733 ports.
-If you have a RPI3 or 5 and a serial adapter, please let us know, as we need testing.
+Linux 7.4 is here with support for the Fydetab Duo, security & performance improvements!
+
+Work is still underway for porting RPI3 & 5, Mediatek and a733. The new EDK2 is in testing.
 If you've got free time or want to help with development, feel free to contact us
 in discord (link is on top) or by email, and we'll help you everything you need get started.
-
-If you've got an IP or DDNS and 30GB free, you can also become a mirror for Beryllium OS.
-<https://wiki.beryllium.gr/en/how-to/deploy-repository-mirror>
 
 Once again, welcome to Beryllium OS!
 - Precompiled Pancake Shader (Bill Sideris) <bill88t@feline.gr>
