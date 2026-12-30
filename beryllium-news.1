@@ -31,7 +31,12 @@ Suppresses listing of storage devices.
 
 .TP
 .I ~/.hush_smart
-Suppresses reporting of SMART health problems.
+Suppresses disk and array alerts without stopping background monitoring.
+
+.SH DISK HEALTH
+The Linux service checks SMART health, temperature and storage arrays independently of network access. eMMC wear is checked daily. Unavailable SMART readings are silent at login. Missing drives and unavailable array checks still appear as UNKNOWN. WARN and CRIT include the detected causes. The service does not initiate repairs or self-tests.
+.PP
+The login report in \fI/run/beryllium-news/health.json\fR may include drive models and serial numbers. Private counter history is stored in \fI/var/lib/beryllium-news/drives.json\fR. Missing disks remain listed for up to 30 days.
 
 .SH CONFIGURATION
 .nf

@@ -1033,6 +1033,42 @@ async def get_updates():
         return f"\n{colors.bland_t}The updates status has not yet refreshed. Check back later.{colors.endc}"
 
 
+def get_health(updates):
+    """Read independent health data; use the legacy cache only if absent."""
+    try:
+        with open("/run/beryllium-news/health.json", "r") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        if isinstance(updates, list) and len(updates) > 6:
+            legacy = updates[6]
+            if isinstance(legacy, dict):
+                return legacy, None
+        return {}, "No disk health report available" if is_linux else None
+    except (OSError, ValueError, UnicodeError):
+        return {}, "Health data is unreadable or malformed"
+
+    if not isinstance(data, dict) or not isinstance(data.get("smart"), dict):
+        return {}, "Health data is malformed"
+    timestamp = data.get("timestamp")
+    now = time()
+    if (
+        isinstance(timestamp, bool)
+        or not isinstance(timestamp, (int, float))
+        or not 0 <= timestamp <= now
+    ):
+        return data["smart"], "Health timestamp is invalid; readings may be stale"
+    if now - timestamp > 3900:
+        return data["smart"], "Health readings are stale"
+    return data["smart"], None
+
+
+def health_text(value):
+    """Never pass control characters from health data to the terminal."""
+    if not isinstance(value, str):
+        return ""
+    return "".join(ch if ch.isprintable() else " " for ch in value).strip()
+
+
 def detect_install_device() -> str:
     if is_linux:
         try:
@@ -1406,24 +1442,58 @@ async def main() -> None:
                 msg += ["Failed to fetch news.", "\n", "\n"]
 
     show_url = False
+    health_alert = False
     if not hush_smart:
-        if isinstance(updates[6], dict):
-            for drive in updates[6].keys():
-                state = updates[6][drive]
-                if state == "WARN":
-                    msg.append(
-                        f'{colors.bold}{colors.yellow_t}Drive "{drive}" reliability compromised - Backup your data{colors.endc}\n'
-                    )
-                    show_url = True
-                elif state == "CRIT":
-                    msg.append(
-                        f'{colors.bold}{colors.red_t}DRIVE "{drive}" CRITICAL HEALTH - BACKUP YOUR DATA{colors.endc}\n'
-                    )
-                    show_url = True
+        health, health_problem = get_health(updates)
+        for drive, entry in health.items():
+            label = health_text(drive) or "Unknown device"
+            if isinstance(entry, str):
+                entry = {"state": entry, "reasons": []}
+            elif not isinstance(entry, dict):
+                entry = {"state": "UNKNOWN", "reasons": ["Malformed health entry"]}
+            state = entry.get("state")
+            if not isinstance(state, str) or state not in (
+                "OK",
+                "UNKNOWN",
+                "WARN",
+                "CRIT",
+            ):
+                state = "UNKNOWN"
+            if state == "OK":
+                continue
+            # Unreadable SMART is not a failure. Keep missing-drive and array alerts.
+            if state == "UNKNOWN" and (
+                label.startswith("/dev/") or label in ("SMART", "eMMC", "History")
+            ):
+                continue
+            health_alert = True
+            display_state = f"Last reported: {state}" if health_problem else state
+            color = colors.red_t if display_state == "CRIT" else colors.yellow_t
+            details = []
+            for key in ("model", "serial"):
+                value = health_text(entry.get(key))
+                if value:
+                    details.append(f"{key.capitalize()}: {value}")
+            suffix = f" ({', '.join(details)})" if details else ""
+            msg.append(
+                f'{colors.bold}{color}Storage "{label}": {display_state}{suffix}{colors.endc}\n'
+            )
+            if not health_problem and state in ("WARN", "CRIT"):
+                msg.append(f"{color}Back up your data.{colors.endc}\n")
+            if health_problem:
+                msg.append(f"  {colors.bland_t}{health_problem}{colors.endc}\n")
+            reasons = entry.get("reasons", [])
+            if not isinstance(reasons, list):
+                reasons = ["Malformed health reasons"]
+            for reason in reasons:
+                text = health_text(reason) or "Malformed health reason"
+                msg.append(f"  - {text}\n")
+            if state in ("WARN", "CRIT"):
+                show_url = True
 
         if show_url:
             msg.append(
-                f"\n{colors.bold}For more information, visit:\n{colors.blue_t}https://wiki.beryllium.sh/how-to/disk-failure{colors.endc}\n\n"
+                f"\n{colors.bold}For more information, visit:\n{colors.blue_t}https://wiki.beryllium.gr/how-to/disk-failure{colors.endc}\n\n"
             )
 
     if not os.geteuid():
@@ -1439,7 +1509,7 @@ async def main() -> None:
     services = await services_task
     if hush_updates and hush_news:
         msg.append("\n")
-    if not services["total"]:
+    if not services["total"] and not health_alert:
         msg.append(
             f"{colors.bold}{colors.accent2 if colors.accent2 != colors.yellow_t else colors.green_t}System is operating normally.{colors.endc}\n"
         )

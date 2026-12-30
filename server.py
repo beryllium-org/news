@@ -4,6 +4,7 @@ import os, re, json, time, glob, sys, io, shutil
 import socket, subprocess, requests
 import platform, ssl, pwd
 from datetime import datetime
+from threading import Thread
 from time import time, sleep
 
 is_linux = platform.system() == "Linux"
@@ -12,6 +13,7 @@ is_linux = platform.system() == "Linux"
 if is_linux:
     import pwd
     import pyinotify
+    from disk_monitor import monitor, unknown
 
     try:
         import tomllib
@@ -118,11 +120,13 @@ def emmc_lifetime_estimation() -> dict:
         try:
             output = subprocess.check_output(
                 ["mmc", "extcsd", "read", dev_path],
+                timeout=15,
                 stderr=subprocess.DEVNULL,
                 text=True,
             )
-        except subprocess.CalledProcessError:
-            continue  # command failed unexpectedly
+        except (OSError, subprocess.SubprocessError):
+            results[dev_path] = unknown("Cannot read eMMC lifetime.")
+            continue
 
         match_a = re.search(
             r"EXT_CSD_DEVICE_LIFE_TIME_EST_TYP_A\]:\s+0x([0-9A-Fa-f]+)", output
@@ -132,7 +136,8 @@ def emmc_lifetime_estimation() -> dict:
         )
 
         if not match_a or not match_b:
-            continue  # could not parse values
+            results[dev_path] = unknown("No eMMC lifetime estimate available.")
+            continue
 
         val_a = int(match_a.group(1), 16)
         val_b = int(match_b.group(1), 16)
@@ -141,69 +146,15 @@ def emmc_lifetime_estimation() -> dict:
             return min(val, 10) * 10  # clamp to 100%
 
         percent = max(hex_to_percent(val_a), hex_to_percent(val_b))
-        results[dev_path] = percent
+        if not percent:
+            results[dev_path] = unknown("No eMMC lifetime estimate available.")
+            continue
+        results[dev_path] = {
+            "state": "CRIT" if percent > 75 else "WARN" if percent > 50 else "OK",
+            "reasons": [f"Estimated eMMC wear: {percent}% (upper end of range)."],
+        }
 
     return results
-
-
-@once_per_day
-def smart_health_report() -> dict:
-    devices = []
-    result = {}
-
-    try:
-        scan_output = subprocess.check_output(["smartctl", "--scan-open"], text=True)
-        devices = [line.split()[0] for line in scan_output.splitlines()]
-        filtered_devs = []
-        for i in devices:
-            if i.startswith("/dev/bus/"):
-                filtered_devs.append(i)
-        for i in filtered_devs:
-            devices.remove(i)
-    except subprocess.CalledProcessError as e:
-        raise RuntimeError("Failed to scan for SMART devices") from e
-
-    for dev in devices:
-        try:
-            output = subprocess.check_output(["smartctl", "-Aj", "-Hj", dev], text=True)
-            data = json.loads(output)
-        except (subprocess.CalledProcessError, json.JSONDecodeError):
-            result[dev] = "CRIT"
-            continue
-
-        # Check overall SMART support + health
-        smart = data.get("smart_status", {})
-        if not smart.get("passed", False):
-            result[dev] = "CRIT"
-            continue
-
-        # Look for reallocated sectors (ID 5)
-        reallocated = 0
-        attrs = data.get("ata_smart_attributes", {}).get("table", [])
-        for attr in attrs:
-            if attr.get("id") == 5:  # Reallocated_Sector_Ct
-                reallocated = attr.get("raw", {}).get("value", 0)
-                break
-
-        attrs = data.get("nvme_smart_health_information_log", {}).get("table", [])
-        if "percentage_used" in attrs and attrs["percentage_used"] > 40:
-            reallocated = 1
-
-        if reallocated > 0:
-            result[dev] = "WARN"
-        else:
-            result[dev] = "OK"
-
-    eMMCs = emmc_lifetime_estimation()
-    for mmc in eMMCs:
-        if eMMCs[mmc] > 75:
-            result[mmc] = "CRIT"
-        elif eMMCs[mmc] > 50:
-            result[mmc] = "WARN"
-        else:
-            result[mmc] = "OK"
-
-    return result
 
 
 def has_internet(timeout: float = 3.0) -> bool:
@@ -428,9 +379,7 @@ def fetch_upd_recommends() -> str:
         return val
 
 
-def write_cache(
-    updates, devel_updates, flatpak_updates, news, upd_recommends, smart
-) -> None:
+def write_cache(updates, devel_updates, flatpak_updates, news, upd_recommends) -> None:
     payload = {
         "updates": updates,
         "devel_updates": devel_updates,
@@ -438,7 +387,6 @@ def write_cache(
         "news": news,
         "updrecommends": upd_recommends,
         "timestamp": int(time()),
-        "smart": smart,
     }
     try:
         tmp = CACHE_FILE + ".tmp"
@@ -475,8 +423,7 @@ def check_and_update() -> bool:
         flat = 0
         news = fetch_news()
         upd_recommends = fetch_upd_recommends()
-        smart = {}
-        write_cache(updates, devel, flat, news, upd_recommends, smart)
+        write_cache(updates, devel, flat, news, upd_recommends)
         MUTEX_LOCK = False
         return True
     elif is_linux and is_gaming():
@@ -489,11 +436,10 @@ def check_and_update() -> bool:
     flat = get_flatpak_updates()
     news = fetch_news()
     upd_recommends = fetch_upd_recommends()
-    smart = smart_health_report()
     if updates is None or devel is None:
         MUTEX_LOCK = False
         return False
-    write_cache(updates, devel, flat, news, upd_recommends, smart)
+    write_cache(updates, devel, flat, news, upd_recommends)
     MUTEX_LOCK = False
     return True
 
@@ -634,6 +580,8 @@ def run_watcher():
 
 def main() -> None:
     tiocsti()
+    if is_linux:
+        Thread(target=monitor, args=(emmc_lifetime_estimation,), daemon=True).start()
     notifier = run_watcher()
     try:
         run_periodic()

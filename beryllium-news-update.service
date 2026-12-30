@@ -4,6 +4,10 @@ After=network.target
 Wants=network.target
 
 [Service]
+StateDirectory=beryllium-news
+StateDirectoryMode=0700
+RuntimeDirectory=beryllium-news
+RuntimeDirectoryMode=0755
 ExecStart=/usr/bin/beryllium-news-server
 Restart=always
 RestartSec=5
