@@ -146,19 +146,8 @@ def smart_report(history, now):
         }
 
     for key, old in list(history.items()):
-        if key in seen:
-            continue
-        if now - old["seen"] > 30 * DAY:
+        if key not in seen and now - old["seen"] > 30 * DAY:
             del history[key]
-            continue
-        label = old["label"]
-        missing = unknown(
-            f"Previously monitored drive not detected (last seen at {label})."
-        )
-        for field in ("serial", "model"):
-            if old.get("entry", {}).get(field):
-                missing[field] = old["entry"][field]
-        report[f"Missing {key}"] = missing
     return report
 
 

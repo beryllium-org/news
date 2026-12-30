@@ -1,7 +1,7 @@
 # Maintainer: Bill Sideris <bill88t@feline.gr>
 
 pkgname=beryllium-news
-pkgver=1.30.2
+pkgver=1.31.0
 pkgrel=1
 pkgdesc='Beryllium OS news and system information utility'
 arch=('any')
@@ -47,14 +47,14 @@ source=(
   'beryllium-news.1'
 )
 
-sha256sums=('f5dffe81054ded415c8cd61a4486d6b82ea069f1a8eb55d8a25779ca63796274'
-            '959f85b3f4b75e494c98724f9d6c5abae3a054a2c915fcce4d06f443a74b521f'
-            '68009edfe0c23303cb807db15a05c9130e6d6d057c8f00f00e30b8a3caaa3a5a'
-            'a5bbaa20e40704666e1b75d66fedcaa68ff4b97e4deae5108e4147f5b64f7cfb'
-            'f27a4855a9c8be82b7d694612f991705117f450473d49d235895a407bcd48570'
+sha256sums=('aeb4ce5d3a477fb412906bf6b0dbfe87e799b782aba828c8ecf049d386498323'
+            '731645c479a99234dfea683ba05d9a7ce85301ca863076075fb3168021353966'
+            'd36ed8518c3a2f0e4cc30f11bb80f5c962dec6386c3ff7c36cd957a56e6bc86f'
+            'e3e32580c74b2db3b6abc70a4040381a8b43271ebdc85d5b78bbc368590bd980'
+            'b13b6fb0d1e0f8a6d911035a006131abf323f979d7adeab42b162b7d87acfc43'
             '9d08f7f5dd0e1986fa1d87761ce73d802d2964238f8dfbd103ea78d511a3e6ac'
             '0d53441fbb06b2da9383c23da093cbeb732d04b75dba7f3d968c59981ee0c8e2'
-            'd9a9ff2a216c4b9f5d452650591f42e808dd6e0bff3b7ecb0c06866e76c12e80')
+            '9a20d50e1b6d3f2b532d24d8968a8a7641e7466e848997f9723630b355399e0d')
 
 package() {
     install -d "$pkgdir/usr/bin"

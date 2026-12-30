@@ -171,6 +171,7 @@ try:
     if debug:
         print("Loading libraries")
     import asyncio, socket, json, re, signal
+    from hashlib import sha256
     import shutil, termios, tty, select, fcntl
     import subprocess, shlex, types
     from collections import Counter
@@ -1033,6 +1034,41 @@ async def get_updates():
         return f"\n{colors.bland_t}The updates status has not yet refreshed. Check back later.{colors.endc}"
 
 
+pending_ack = None
+
+
+def save_smart_ack(digest):
+    """Replace the last Smart_Ack assignment or append it if absent."""
+    global Smart_Ack
+    import ast
+
+    assignment = f'Smart_Ack = "{digest}"'.encode("ascii")
+    with open(newsrc_path, "r+b") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        source = f.read()
+        lines = source.splitlines(keepends=True)
+        # A matching line inside a multiline string is not a setting.
+        for node in reversed(ast.parse(source).body):
+            if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+                continue
+            target = node.targets[0]
+            if not isinstance(target, ast.Name) or target.id != "Smart_Ack":
+                continue
+            start = sum(map(len, lines[: node.lineno - 1])) + node.col_offset
+            end = sum(map(len, lines[: node.end_lineno - 1])) + node.end_col_offset
+            f.seek(start)
+            f.write(assignment)
+            if len(assignment) != end - start:
+                f.write(source[end:])
+                f.truncate()
+            break
+        else:
+            newline = b"\r\n" if b"\r\n" in source else b"\n"
+            separator = newline if source and not source.endswith(b"\n") else b""
+            f.write(separator + assignment + newline)
+    Smart_Ack = digest
+
+
 def get_health(updates):
     """Read independent health data; use the legacy cache only if absent."""
     try:
@@ -1201,7 +1237,7 @@ def animation() -> str:
 
 
 async def main() -> None:
-    global awidth, tix
+    global awidth, tix, pending_ack, Smart_Ack
     info_task = get_system_info()
     services_task = count_failed_systemd()
     updates_task = get_updates()
@@ -1442,8 +1478,10 @@ async def main() -> None:
                 msg += ["Failed to fetch news.", "\n", "\n"]
 
     show_url = False
-    health_alert = False
+    pending_ack = None
+    alerts = []
     if not hush_smart:
+        alert_start = len(msg)
         health, health_problem = get_health(updates)
         for drive, entry in health.items():
             label = health_text(drive) or "Unknown device"
@@ -1461,12 +1499,12 @@ async def main() -> None:
                 state = "UNKNOWN"
             if state == "OK":
                 continue
-            # Unreadable SMART is not a failure. Keep missing-drive and array alerts.
+            # Older reports may still list removed drives. Keep array alerts.
             if state == "UNKNOWN" and (
-                label.startswith("/dev/") or label in ("SMART", "eMMC", "History")
+                label.startswith(("/dev/", "Missing "))
+                or label in ("SMART", "eMMC", "History")
             ):
                 continue
-            health_alert = True
             display_state = f"Last reported: {state}" if health_problem else state
             color = colors.red_t if display_state == "CRIT" else colors.yellow_t
             details = []
@@ -1485,16 +1523,39 @@ async def main() -> None:
             reasons = entry.get("reasons", [])
             if not isinstance(reasons, list):
                 reasons = ["Malformed health reasons"]
-            for reason in reasons:
-                text = health_text(reason) or "Malformed health reason"
+            texts = [health_text(r) or "Malformed health reason" for r in reasons]
+            alerts.append((label, state, details, sorted(texts)))
+            for text in texts:
                 msg.append(f"  - {text}\n")
             if state in ("WARN", "CRIT"):
                 show_url = True
 
-        if show_url:
+        digest = None
+        if alerts:
+            payload = json.dumps([health_problem, sorted(alerts)])
+            digest = sha256(payload.encode()).hexdigest()
+        acknowledged = digest is not None and Smart_Ack == digest
+        if (
+            Smart_Ack
+            and Smart_Ack != "0" * 64
+            and not acknowledged
+            and (alerts or not health_problem)
+        ):
+            try:
+                save_smart_ack("0" * 64)
+            except (OSError, SyntaxError, ValueError):
+                Smart_Ack = None
+        if acknowledged:
+            del msg[alert_start:]
+        elif alerts and not (screensaver_mode or Onetime or profile):
+            pending_ack = digest
+
+        if show_url and not acknowledged:
             msg.append(
-                f"\n{colors.bold}For more information, visit:\n{colors.blue_t}https://wiki.beryllium.gr/how-to/disk-failure{colors.endc}\n\n"
+                f"\n{colors.bold}For more information, visit:\n{colors.blue_t}https://wiki.beryllium.gr/how-to/disk-failure{colors.endc}\n"
             )
+        if pending_ack:
+            msg.append("Press = to acknowledge these storage alerts.\n\n")
 
     if not os.geteuid():
         msg.append(
@@ -1509,7 +1570,7 @@ async def main() -> None:
     services = await services_task
     if hush_updates and hush_news:
         msg.append("\n")
-    if not services["total"] and not health_alert:
+    if not services["total"] and not alerts:
         msg.append(
             f"{colors.bold}{colors.accent2 if colors.accent2 != colors.yellow_t else colors.green_t}System is operating normally.{colors.endc}\n"
         )
@@ -1711,6 +1772,15 @@ async def loop_main() -> None:
                     if len(buf) and ord(buf[0]) == 4:
                         kill_parent()
                         handle_exit()
+                    elif buf == "=" and pending_ack:
+                        try:
+                            save_smart_ack(pending_ack)
+                        except (OSError, SyntaxError, ValueError) as err:
+                            print(
+                                f"\nCould not save SMART acknowledgement: {err}",
+                                flush=True,
+                            )
+                        rerun = True
                     elif (
                         buf.isalnum()
                         or len(buf) - 1
@@ -1761,6 +1831,7 @@ Accent_Secondary = None
 Hush_Updates = None
 Hush_Disks = None
 Hush_Smart = None
+Smart_Ack = None
 Time_Tick = 0.1
 Time_Refresh = 0.25
 Onetime = False

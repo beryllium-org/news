@@ -49,7 +49,10 @@ class InventoryTests(unittest.TestCase):
         data["serial_number"] = "two"
         report = smart_report(history, 300)
         self.assertEqual(report["/dev/sdb"]["state"], "OK")
-        self.assertTrue(any(r["state"] == "UNKNOWN" for r in report.values()))
+        self.assertEqual(list(report), ["/dev/sdb"])
+        self.assertIn("serial:one", history)
+        smart_report(history, 300 + 30 * monitor.DAY)
+        self.assertNotIn("serial:one", history)
 
     @patch("disk_monitor.scan", side_effect=OSError)
     def test_failed_scan_preserves_history(self, scan):

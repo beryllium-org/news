@@ -34,9 +34,11 @@ Suppresses listing of storage devices.
 Suppresses disk and array alerts without stopping background monitoring.
 
 .SH DISK HEALTH
-The Linux service checks SMART health, temperature and storage arrays independently of network access. eMMC wear is checked daily. Unavailable SMART readings are silent at login. Missing drives and unavailable array checks still appear as UNKNOWN. WARN and CRIT include the detected causes. The service does not initiate repairs or self-tests.
+The Linux service checks SMART health, temperature and storage arrays independently of network access. eMMC wear is checked daily. Unavailable SMART readings and disconnected drives are silent at login. Unavailable array checks still appear as UNKNOWN. WARN and CRIT include the detected causes. The service does not initiate repairs or self-tests.
 .PP
-The login report in \fI/run/beryllium-news/health.json\fR may include drive models and serial numbers. Private counter history is stored in \fI/var/lib/beryllium-news/drives.json\fR. Missing disks remain listed for up to 30 days.
+Press \fB=\fR while storage alerts are visible to save their checksum on a single \fBSmart_Ack\fR line in \fI~/.newsrc\fR, overriding any configured shortcut for that key. Alerts return when the set changes or that line is removed.
+.PP
+The login report in \fI/run/beryllium-news/health.json\fR may include drive models and serial numbers. Private counter history is stored in \fI/var/lib/beryllium-news/drives.json\fR. Disconnected disks remain in private history for up to 30 days.
 
 .SH CONFIGURATION
 .nf
