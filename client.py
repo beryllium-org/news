@@ -84,9 +84,9 @@ try:
     if debug:
         print("Checking for hush")
     hush_login_path = os.path.expanduser("~/.hush_login")
-    if (
-        os.path.isfile(hush_login_path) or (not stdin.isatty())
-    ) and not screensaver_mode:
+    if not screensaver_mode and (
+        os.path.isfile(hush_login_path) or not stdin.isatty() or not stdout.isatty()
+    ):
         exit(0)
     del hush_login_path
 

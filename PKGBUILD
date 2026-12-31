@@ -1,7 +1,7 @@
 # Maintainer: Bill Sideris <bill88t@feline.gr>
 
 pkgname=beryllium-news
-pkgver=1.31.0
+pkgver=1.31.1
 pkgrel=1
 pkgdesc='Beryllium OS news and system information utility'
 arch=('any')
@@ -47,12 +47,12 @@ source=(
   'beryllium-news.1'
 )
 
-sha256sums=('aeb4ce5d3a477fb412906bf6b0dbfe87e799b782aba828c8ecf049d386498323'
+sha256sums=('753eeb654684fa59fc027dd40bded73c679a60cf241fa7d4d9c7036b18b99d94'
             '731645c479a99234dfea683ba05d9a7ce85301ca863076075fb3168021353966'
             'd36ed8518c3a2f0e4cc30f11bb80f5c962dec6386c3ff7c36cd957a56e6bc86f'
             'e3e32580c74b2db3b6abc70a4040381a8b43271ebdc85d5b78bbc368590bd980'
             'b13b6fb0d1e0f8a6d911035a006131abf323f979d7adeab42b162b7d87acfc43'
-            '9d08f7f5dd0e1986fa1d87761ce73d802d2964238f8dfbd103ea78d511a3e6ac'
+            '98703f9f4f7efb5394c715a2a8845ba840905315cb724fcc60cf4ab1a42ba95a'
             '0d53441fbb06b2da9383c23da093cbeb732d04b75dba7f3d968c59981ee0c8e2'
             '9a20d50e1b6d3f2b532d24d8968a8a7641e7466e848997f9723630b355399e0d')
 

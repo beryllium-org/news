@@ -1,2 +1,9 @@
 #!/usr/bin/sh
-/usr/bin/beryllium-news
+
+case $- in
+    *i*)
+        if [ -t 0 ] && [ -t 1 ]; then
+            /usr/bin/beryllium-news
+        fi
+        ;;
+esac
